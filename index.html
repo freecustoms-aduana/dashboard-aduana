@@ -276,6 +276,7 @@ tfoot td.right{text-align:right;}
     <div class="nav-section"><span>Estadísticas</span></div>
     <div class="nav-item" onclick="showView('operaciones')" id="nav-operaciones"><span class="icon">🏆</span> Top Operaciones</div>
     <div class="nav-item" onclick="showView('facturacion')" id="nav-facturacion"><span class="icon">💵</span> Facturación USD</div>
+    <div class="nav-item" onclick="showView('previstas')" id="nav-previstas"><span class="icon">📅</span> Operaciones Previstas</div>
     <div class="nav-section"><span>Clasificación Arancelaria</span></div>
     <div class="nav-item" onclick="showView('clasi')" id="nav-clasi"><span class="icon">🗂️</span> Resumen General</div>
     <div class="nav-item" onclick="showView('resant')" id="nav-resant"><span class="icon">📋</span> Res. Anticipadas</div>
@@ -373,6 +374,16 @@ tfoot td.right{text-align:right;}
       </div>
       <div class="section"><div class="section-header"><span class="section-chip">Detalle</span><div class="section-title" id="fact-detail-title">Por cliente 2026 vs Promedio 2025</div></div><table id="fact-ev-table"></table></div>
     </div>
+    <div class="view" id="view-previstas">
+      <div id="prev-banner" class="prov-banner visible" style="margin:0 0 18px;">&#128197; <span id="prev-banner-txt"></span></div>
+      <div id="prev-kpis" class="kpi-grid"></div>
+      <div class="section"><div class="section-header"><span class="section-chip">Proyeccion</span><div class="section-title">Operaciones reales vs. previstas</div></div><div class="chart-wrap"><canvas id="chart-prev"></canvas></div></div>
+      <div class="two-col">
+        <div class="section"><div class="section-header"><span class="section-chip">Aduana</span><div class="section-title">Previstas por aduana</div></div><table id="prev-adu-table"></table></div>
+        <div class="section"><div class="section-header"><span class="section-chip">Clientes</span><div class="section-title">Previstas por cliente</div></div><div style="overflow-x:auto"><table id="prev-cli-table"></table></div></div>
+      </div>
+      <div class="section"><div class="section-header"><span class="section-chip">Criterio</span><div class="section-title">Como se cuentan</div></div><div id="prev-nota" style="font-size:12.5px;color:var(--muted);line-height:1.7;padding:4px 2px;"></div></div>
+    </div>
     <div class="view" id="view-rentabilidad">
       <div id="rent-kpi-grid" class="kpi-grid"></div>
       <div class="two-col">
@@ -439,6 +450,9 @@ const MESES={
   // 52.515.177 contra los 56.194.005 que se habian estimado. Lorenzo Sansone
   // (cuota 7/11, ~2.000.000) sigue sin imputarse: revisar si corresponde a octubre.
   "2026-10":{label:"Oct 2026",lc:"Oct",ing:319664062,cos:52515177,mod:75420574,ops:304,dot:26,tc:1562.0,resUSD:122745,pe:86},
+  // Noviembre en curso: solo operaciones. Sin cierre contable (MOD y facturacion
+  // no imputados), por eso soloOps:true -> no entra en ningun agregado financiero.
+  "2026-11":{label:"Nov 2026",lc:"Nov",ing:0,cos:0,mod:0,ops:189,dot:26,tc:0,resUSD:0,pe:0,enCurso:true,soloOps:true},
 };
 const MK=Object.keys(MESES);
 const MK_CLOSED=MK.filter(k=>!MESES[k].enCurso);
@@ -447,16 +461,16 @@ const OPS_2025={Ene:232,Feb:221,Mar:238,Abr:271,May:300,Jun:289,Jul:259,Ago:282,
 /* ADUANAS: operaciones oficializadas por aduana (UN ADUANA). Fuente: Qlik, Detalle de Operaciones.
    El orden de los valores sigue exactamente el de ADUANAS.keys. */
 const ADUANAS={
-  keys:["2026-01","2026-02","2026-03","2026-04","2026-05","2026-06","2026-07","2026-08","2026-09","2026-10"],
+  keys:["2026-01","2026-02","2026-03","2026-04","2026-05","2026-06","2026-07","2026-08","2026-09","2026-10","2026-11"],
   rows:[
-    {n:"Bs. As. (Capital)",   v:[156,183,195,225,181,193,197,291,337,236]},
-    {n:"La Plata",            v:[ 40, 23, 45, 58, 41, 51, 45, 30, 38, 41]},
-    {n:"Ezeiza",              v:[ 21, 24, 24, 26, 26, 26, 23, 29, 18, 16]},
-    {n:"Campana",             v:[ 10,  7, 18, 14, 12,  0, 14,  9,  7,  9]},
-    {n:"Z.F. V. Constitución",v:[  1,  0,  0,  0,  1,  1,  0,  1,  0,  0]},
-    {n:"Paso de los Libres",  v:[  0,  0,  0,  0,  0,  0,  0,  3,  0,  2]},
-    {n:"Mendoza",             v:[  0,  0,  1,  0,  1,  0,  0,  0,  0,  0]},
-    {n:"Salta",               v:[  0,  1,  0,  0,  0,  0,  0,  0,  0,  0]},
+    {n:"Bs. As. (Capital)",   v:[156,183,195,225,181,193,197,291,337,236,147]},
+    {n:"La Plata",            v:[ 40, 23, 45, 58, 41, 51, 45, 30, 38, 41,21]},
+    {n:"Ezeiza",              v:[ 21, 24, 24, 26, 26, 26, 23, 29, 18, 16,14]},
+    {n:"Campana",             v:[ 10,  7, 18, 14, 12,  0, 14,  9,  7,  9,3]},
+    {n:"Z.F. V. Constitución",v:[  1,  0,  0,  0,  1,  1,  0,  1,  0,  0,0]},
+    {n:"Paso de los Libres",  v:[  0,  0,  0,  0,  0,  0,  0,  3,  0,  2,1]},
+    {n:"Mendoza",             v:[  0,  0,  1,  0,  1,  0,  0,  0,  0,  0,3]},
+    {n:"Salta",               v:[  0,  1,  0,  0,  0,  0,  0,  0,  0,  0,0]},
   ]
 };
 const ADUANA_COLORS=["#1E2D6B","#2D47A8","#4B7BE5","#7BA3F0","#B8CEFA","#D97706","#F0B27A","#A5B4FC"];
@@ -468,15 +482,15 @@ const TOP10={
 };
 // OPS_CLI: Top 10 clientes 2025 (por ops) — usado en tab Comparativa 25/26
 const OPS_CLI={
-  "Grupo Larocca":    {p25:39.4,"2026-01":67,"2026-02":38,"2026-03":54,"2026-04":44,"2026-05":21,"2026-06":52,"2026-07":54,"2026-08":71,"2026-09":63,"2026-10":58},
-  "Grupo Corral":     {p25:38.4,"2026-01":26,"2026-02":26,"2026-03":31,"2026-04":33,"2026-05":45,"2026-06":21,"2026-07":20,"2026-08":46,"2026-09":121,"2026-10":40},
-  "Hogar y Tec.":     {p25:29.0,"2026-01":11,"2026-02":16,"2026-03":14,"2026-04":24,"2026-05":11,"2026-06":8,"2026-07":7,"2026-08":14,"2026-09":8,"2026-10":3},
-  "Grupo GSB":        {p25:24.2,"2026-01":34,"2026-02":40,"2026-03":58,"2026-04":73,"2026-05":74,"2026-06":45,"2026-07":53,"2026-08":55,"2026-09":47,"2026-10":55},
-  "Cia. Arg. Aceites":{p25:19.3,"2026-01":13,"2026-02":15,"2026-03":22,"2026-04":32,"2026-05":21,"2026-06":28,"2026-07":15,"2026-08":27,"2026-09":32,"2026-10":29},
-  "Bedson S.A.":      {p25:14.8,"2026-01":10,"2026-02":16,"2026-03":20,"2026-04":20,"2026-05":13,"2026-06":23,"2026-07":22,"2026-08":17,"2026-09":25,"2026-10":12},
-  "Grupo Calzetta":   {p25:16.2,"2026-01":16,"2026-02":27,"2026-03":14,"2026-04":23,"2026-05":22,"2026-06":19,"2026-07":34,"2026-08":45,"2026-09":39,"2026-10":39},
-  "Op. Ferroviaria":  {p25: 8.0,"2026-01": 1,"2026-02": 3,"2026-03": 0,"2026-04": 3,"2026-05": 1,"2026-06": 1,"2026-07":2,"2026-08":0,"2026-09":2,"2026-10":13},
-  "Ferreiros y Vilela":{p25:7.6,"2026-01":10,"2026-02": 5,"2026-03": 9,"2026-04":10,"2026-05": 3,"2026-06": 7,"2026-07":7,"2026-08":11,"2026-09":5,"2026-10":5},
+  "Grupo Larocca":    {p25:39.4,"2026-01":67,"2026-02":38,"2026-03":54,"2026-04":44,"2026-05":21,"2026-06":52,"2026-07":54,"2026-08":71,"2026-09":63,"2026-10":58,"2026-11":28},
+  "Grupo Corral":     {p25:38.4,"2026-01":26,"2026-02":26,"2026-03":31,"2026-04":33,"2026-05":45,"2026-06":21,"2026-07":20,"2026-08":46,"2026-09":121,"2026-10":40,"2026-11":17},
+  "Hogar y Tec.":     {p25:29.0,"2026-01":11,"2026-02":16,"2026-03":14,"2026-04":24,"2026-05":11,"2026-06":8,"2026-07":7,"2026-08":14,"2026-09":8,"2026-10":3,"2026-11":2},
+  "Grupo GSB":        {p25:24.2,"2026-01":34,"2026-02":40,"2026-03":58,"2026-04":73,"2026-05":74,"2026-06":45,"2026-07":53,"2026-08":55,"2026-09":47,"2026-10":55,"2026-11":28},
+  "Cia. Arg. Aceites":{p25:19.3,"2026-01":13,"2026-02":15,"2026-03":22,"2026-04":32,"2026-05":21,"2026-06":28,"2026-07":15,"2026-08":27,"2026-09":32,"2026-10":29,"2026-11":26},
+  "Bedson S.A.":      {p25:14.8,"2026-01":10,"2026-02":16,"2026-03":20,"2026-04":20,"2026-05":13,"2026-06":23,"2026-07":22,"2026-08":17,"2026-09":25,"2026-10":12,"2026-11":11},
+  "Grupo Calzetta":   {p25:16.2,"2026-01":16,"2026-02":27,"2026-03":14,"2026-04":23,"2026-05":22,"2026-06":19,"2026-07":34,"2026-08":45,"2026-09":39,"2026-10":39,"2026-11":10},
+  "Op. Ferroviaria":  {p25: 8.0,"2026-01": 1,"2026-02": 3,"2026-03": 0,"2026-04": 3,"2026-05": 1,"2026-06": 1,"2026-07":2,"2026-08":0,"2026-09":2,"2026-10":13,"2026-11":0},
+  "Ferreiros y Vilela":{p25:7.6,"2026-01":10,"2026-02": 5,"2026-03": 9,"2026-04":10,"2026-05": 3,"2026-06": 7,"2026-07":7,"2026-08":11,"2026-09":5,"2026-10":5,"2026-11":9},
 };
 const OPS_CLI_KEYS=Object.keys(OPS_CLI);
 // OPS_2025_AVG: promedio mensual 2025 por cliente (para gráficos comparativos)
@@ -498,6 +512,7 @@ const OPS={
   "2026-08":[{n:"Grupo Larocca",v:71},{n:"Grupo GSB",v:55},{n:"Grupo Corral",v:46},{n:"Grupo Calzetta",v:45},{n:"Cia. Arg. Aceites",v:27},{n:"Seis Erre Alim.",v:19},{n:"Bedson S.A.",v:17},{n:"Candy Electrod.",v:15},{n:"Hogar y Tec.",v:14},{n:"Ferreiros y Vilela",v:11},{n:"Ultralight SRL",v:7},{n:"Barack Argentina",v:6},{n:"Servicios AMG",v:4},{n:"Beta Glass S.A.",v:3},{n:"Cresata S.A.",v:2},{n:"Maxtervision",v:2}],
   "2026-09":[{n:"Grupo Corral",v:121},{n:"Grupo Larocca",v:63},{n:"Grupo GSB",v:47},{n:"Grupo Calzetta",v:39},{n:"Cia. Arg. Aceites",v:32},{n:"Bedson S.A.",v:25},{n:"Industrias Erpla",v:9},{n:"Ultralight SRL",v:9},{n:"Hogar y Tec.",v:8},{n:"Ferreiros y Vilela",v:5},{n:"Barack Argentina",v:4},{n:"Daemar S.A.",v:4},{n:"Servicios AMG",v:4}],
   "2026-10":[{n:"Grupo Larocca",v:58},{n:"Grupo GSB",v:55},{n:"Grupo Corral",v:40},{n:"Grupo Calzetta",v:39},{n:"Cia. Arg. Aceites",v:29},{n:"Op. Ferroviaria",v:13},{n:"Bedson S.A.",v:12},{n:"Industrias Erpla",v:7},{n:"Seis Erre Alim.",v:7},{n:"Ultralight SRL",v:7},{n:"Ferreiros y Vilela",v:5},{n:"Barack Argentina",v:4},{n:"Punto Cristales",v:4}],
+  "2026-11":[{n:"Grupo Larocca",v:28},{n:"Grupo GSB",v:28},{n:"Cia. Arg. Aceites",v:26},{n:"Grupo Corral",v:17},{n:"Bedson S.A.",v:11},{n:"Grupo Calzetta",v:10},{n:"Ultralight SRL",v:10},{n:"Ferreiros y Vilela",v:9},{n:"Barack Argentina",v:9},{n:"Technology Line",v:6},{n:"Servicios AMG",v:6},{n:"Hogar y Tec.",v:2}],
 };
 const FACT={
   "2026-01":[{n:"Grupo Larocca",u:28267},{n:"Grupo Corral",u:18159},{n:"Ultralight SRL",u:17921},{n:"Grupo GSB",u:12264},{n:"Hogar y Tec.",u:11715},{n:"Grupo Calzetta",u:11066},{n:"Bedson S.A.",u:7145},{n:"Maxtervision",u:5227},{n:"Ferreiros y Vilela",u:4913},{n:"Servicios AMG",u:3102},{n:"Cia. Arg. Aceites",u:2484},{n:"Beta Glass S.A.",u:2454}],
@@ -685,7 +700,8 @@ const NOVEDADES={
       {t:"Industrias Erpla — clasificación arancelaria",d:"Mercadería presuntamente mal clasificada. Se presentó Resolución Anticipada para confirmar el criterio. Sin novedades aún.",imp:"A determinar",sev:"warn"}
     ],
     personal:{ing:[],desv:[],ren:[],otros:["Reestructuración interna de Puerto / Cadetería, sin variación de dotación."]}
-  }
+  },
+  "2026-11":{acciones:[],oportunidades:[],hitos:[],desvios:[],personal:{ing:[],desv:[],ren:[],otros:[]}}
 };
 const FACT_MESES=["2026-01","2026-02","2026-03","2026-04","2026-05","2026-06","2026-07","2026-08","2026-09","2026-10"];
 const SEL={
@@ -807,7 +823,34 @@ const CLASI={
   bench:{tickets2025:898,items2025:16204,persons2025:4},
   itemsByUser2026:{Mateo:5652,Juan:737,Nilda:350,Damian:1654,Rocio:25,melinah:0}
 };
-const VTITLES={novedades:"Novedades del Periodo",resumen:"Resumen General",evolucion:"Evolucion Mensual",interanual:"Comparativa 2025 / 2026",kpis:"KPIs Operativos",operaciones:"Top 10 — Operaciones",facturacion:"Top 10 — Facturación USD",rentabilidad:"Análisis de Rentabilidad",objetivos:"Objetivos Gerenciales 2026",clasi:"Clasificación Arancelaria — Resumen",resant:"Clasificación Arancelaria — Res. Anticipadas",denuncias:"Legales — Seguimiento de Denuncias"};
+/* ===================== OPERACIONES PREVISTAS =====================
+   Fuente: "Informe DUX" (export periodico). Se cuentan solo las operaciones
+   con ETA cargada Y documento de transporte (Conocimiento), salvo EZEIZA y
+   LA PLATA, que se cuentan aunque no tengan documento.
+   Cada carga REEMPLAZA por completo este bloque: es una foto al dia del corte.
+   ================================================================= */
+const PREVISTAS={
+  corte:"2026-11-26",
+  excluidas:28,          // filas del Excel que no pasaron el filtro
+  totalFilas:207,
+  meses:[
+    {k:"2026-11",label:"Nov 2026",lc:"Nov",parcial:true,ops:15,cont:26},
+    {k:"2026-12",label:"Dic 2026",lc:"Dic",ops:106,cont:170},
+    {k:"2027-01",label:"Ene 2027",lc:"Ene",ops:58,cont:92}
+  ],
+  aduanas:{
+    "2026-11":{"Bs. As. (Capital)":14,"Ezeiza":1},
+    "2026-12":{"Bs. As. (Capital)":106},
+    "2027-01":{"Bs. As. (Capital)":58}
+  },
+  clientes:{
+    "2026-11":{"Grupo Calzetta":6,"Technology Line":2,"Servicios AMG":2,"Seis Erre Alim.":2,"Industrias Erpla":1,"Grupo Corral":1,"Grupo GSB":1},
+    "2026-12":{"Grupo Corral":36,"Grupo Calzetta":12,"Grupo GSB":10,"Grupo Larocca":10,"Technology Line":10,"Seis Erre Alim.":9,"Skuki S.A.":4,"Hogar y Tec.":4,"Ultralight SRL":3,"Servicios AMG":2,"Cresata S.A":2,"Daemar S.A":1,"Op. Ferroviaria":1,"Bedson S.A.":1,"Teodoro Fucile":1},
+    "2027-01":{"Grupo Calzetta":23,"Grupo Larocca":17,"Grupo Corral":9,"Servicios AMG":3,"Grupo GSB":3,"Technology Line":1,"Teodoro Fucile":1,"Cresata S.A":1}
+  }
+};
+
+const VTITLES={novedades:"Novedades del Periodo",resumen:"Resumen General",evolucion:"Evolucion Mensual",interanual:"Comparativa 2025 / 2026",kpis:"KPIs Operativos",operaciones:"Top 10 — Operaciones",facturacion:"Top 10 — Facturación USD",rentabilidad:"Análisis de Rentabilidad",objetivos:"Objetivos Gerenciales 2026",clasi:"Clasificación Arancelaria — Resumen",resant:"Clasificación Arancelaria — Res. Anticipadas",denuncias:"Legales — Seguimiento de Denuncias",previstas:"Operaciones Previstas"};
 
 /* ── AUTH ── */
 const PW_FULL    = "freedireccion";
@@ -855,13 +898,13 @@ function showView(n){
   document.getElementById("view-"+n).classList.add("active");
   document.getElementById("nav-"+n).classList.add("active");
   document.getElementById("page-title").textContent=VTITLES[n];
-  document.querySelector(".filter-bar").style.display=(n==="objetivos"||n==="resant"||n==="denuncias")?"none":"";
+  document.querySelector(".filter-bar").style.display=(n==="objetivos"||n==="resant"||n==="denuncias"||n==="previstas")?"none":"";
   currentView=n;renderView(n);
 }
 function renderCurrentView(){renderView(currentView);}
 function renderView(n){
   ({novedades:renderNovedades,resumen:renderResumen,evolucion:renderEvolucion,interanual:renderInteranual,kpis:renderKpis,
-    operaciones:renderOperaciones,facturacion:renderFacturacion,rentabilidad:renderRentabilidad,objetivos:renderObjetivos,clasi:renderClasi,resant:function(){},denuncias:function(){}}[n]||function(){})();
+    operaciones:renderOperaciones,facturacion:renderFacturacion,rentabilidad:renderRentabilidad,objetivos:renderObjetivos,clasi:renderClasi,resant:function(){},denuncias:function(){},previstas:renderPrevistas}[n]||function(){})();
 }
 
 function objCard({name,badge,badgeTxt,val,valSm,target,pct,barCls,auto,tipLines}){
@@ -1328,6 +1371,85 @@ function renderInteranual(){
     }).join("")+'</tbody>';
 }
 /* === OPERACIONES === */
+/* === OPERACIONES PREVISTAS === */
+function renderPrevistas(){
+  const P=PREVISTAS, PM=P.meses;
+  const totOps=PM.reduce((a,m)=>a+m.ops,0);
+  const totCont=PM.reduce((a,m)=>a+m.cont,0);
+  const [ay,am,ad]=P.corte.split("-");
+  document.getElementById("prev-banner-txt").textContent=
+    "Datos al "+ad+"/"+am+"/"+ay+" — "+totOps+" operaciones previstas sobre "+P.totalFilas+
+    " registros del informe DUX. Es una foto del momento: a medida que se carguen documentos de transporte el número sube.";
+
+  /* ── KPIs ── */
+  const promReal=Math.round(MK_CLOSED.reduce((a,k)=>a+MESES[k].ops,0)/MK_CLOSED.length);
+  const kpi=(val,lab,sub,cls)=>'<div class="kpi-card"><div class="kpi-value '+(cls||"")+'">'+val+
+    '</div><div class="kpi-label">'+lab+'</div>'+(sub?'<div class="kpi-sub">'+sub+'</div>':'')+'</div>';
+  let html=kpi(totOps,"Total previstas",PM.length+" meses · "+totCont+" contenedores");
+  // Todos los meses futuros van en neutro: son fotos incompletas que van a
+  // crecer a medida que se carguen documentos, no un pronostico cerrado.
+  PM.forEach(m=>{
+    const pct=Math.round(m.ops/promReal*100);
+    html+=kpi(m.ops,m.label+(m.parcial?" (resto del mes)":""),
+      m.parcial?m.cont+" cont. · solo lo que falta arribar"
+               :m.cont+" cont. · "+pct+"% del promedio mensual, al corte",
+      "kpi-neu");
+  });
+  document.getElementById("prev-kpis").innerHTML=html;
+
+  /* ── Grafico: ultimos 6 meses reales + previstos ── */
+  const reales=MK_CLOSED.slice(-6);
+  const labels=reales.map(k=>MESES[k].lc).concat(PM.map(m=>m.lc+(m.parcial?"*":"")));
+  const dReal=reales.map(k=>MESES[k].ops).concat(PM.map(()=>null));
+  const dPrev=reales.map(()=>null).concat(PM.map(m=>m.ops));
+  dc("prev");
+  _ch["prev"]=new Chart(document.getElementById("chart-prev").getContext("2d"),{type:"bar",
+    data:{labels:labels,datasets:[
+      {label:"Reales",data:dReal,backgroundColor:"#1E2D6B",borderRadius:4,showLabel:true},
+      {label:"Previstas",data:dPrev,backgroundColor:"rgba(30,45,107,0.25)",borderColor:"#1E2D6B",borderWidth:2,borderRadius:4,showLabel:true}
+    ]},options:{responsive:true,maintainAspectRatio:false,...DS,
+      plugins:{...DS.plugins,legend:{labels:{color:"#5B6CA8",boxWidth:12,padding:12}}}}
+  });
+
+  /* ── Tabla por aduana ── */
+  const adus=[...new Set(PM.flatMap(m=>Object.keys(P.aduanas[m.k]||{})))];
+  const adTot=a=>PM.reduce((s,m)=>s+((P.aduanas[m.k]||{})[a]||0),0);
+  adus.sort((a,b)=>adTot(b)-adTot(a));
+  document.getElementById("prev-adu-table").innerHTML=
+    '<thead><tr><th>Aduana</th>'+PM.map(m=>'<th class="center">'+m.lc+(m.parcial?"*":"")+'</th>').join("")+
+    '<th class="center" style="color:var(--acc)">Total</th></tr></thead><tbody>'+
+    adus.map(a=>'<tr><td><strong style="color:var(--text)">'+a+'</strong></td>'+
+      PM.map(m=>{const v=(P.aduanas[m.k]||{})[a]||0;
+        return '<td class="center"'+(v?'':' style="color:var(--muted2)"')+'>'+(v||"—")+'</td>';}).join("")+
+      '<td class="center bold" style="color:var(--acc)">'+adTot(a)+'</td></tr>').join("")+
+    '<tr><td><strong style="color:var(--muted)">Total</strong></td>'+
+      PM.map(m=>'<td class="center bold">'+m.ops+'</td>').join("")+
+      '<td class="center bold" style="color:var(--acc)">'+totOps+'</td></tr></tbody>';
+
+  /* ── Tabla por cliente ── */
+  const clis=[...new Set(PM.flatMap(m=>Object.keys(P.clientes[m.k]||{})))];
+  const clTot=c=>PM.reduce((s,m)=>s+((P.clientes[m.k]||{})[c]||0),0);
+  clis.sort((a,b)=>clTot(b)-clTot(a));
+  document.getElementById("prev-cli-table").innerHTML=
+    '<thead><tr><th>Cliente</th>'+PM.map(m=>'<th class="center">'+m.lc+(m.parcial?"*":"")+'</th>').join("")+
+    '<th class="center" style="color:var(--acc)">Total</th><th class="center">%</th></tr></thead><tbody>'+
+    clis.map(c=>'<tr><td><strong style="color:var(--text)">'+c+'</strong></td>'+
+      PM.map(m=>{const v=(P.clientes[m.k]||{})[c]||0;
+        return '<td class="center"'+(v?'':' style="color:var(--muted2)"')+'>'+(v||"—")+'</td>';}).join("")+
+      '<td class="center bold" style="color:var(--acc)">'+clTot(c)+'</td>'+
+      '<td class="center" style="color:var(--muted)">'+(clTot(c)/totOps*100).toFixed(1)+'%</td></tr>').join("")+'</tbody>';
+
+  /* ── Nota de criterio ── */
+  document.getElementById("prev-nota").innerHTML=
+    "Se cuentan las operaciones del informe DUX que tienen <strong>ETA del medio de transporte</strong> y "+
+    "<strong>documento de transporte (conocimiento)</strong> cargados. "+
+    "<strong>Ezeiza</strong> y <strong>La Plata</strong> se cuentan aunque no tengan documento de transporte. "+
+    "En esta carga quedaron <strong>"+P.excluidas+" operaciones fuera</strong> de las "+P.totalFilas+" del archivo, "+
+    "todas por falta de documento de transporte.<br>"+
+    "Los meses marcados con <strong>*</strong> son parciales: solo incluyen lo que todavía no arribó a la fecha de corte, "+
+    "así que no son comparables contra un mes completo.<br>"+
+    "El promedio mensual real de "+MK_CLOSED.length+" meses cerrados de 2026 es de <strong>"+promReal+" operaciones</strong>.";
+}
 function renderOperaciones(){
   const keys=getSelKeys(),n=keys.length,sel=new Set(keys);
   const periodLabel=keys.length===1?MESES[keys[0]].label:(ytdMode?"A\xf1o en Curso":keys.map(k=>MESES[k].lc).join(" + "));
