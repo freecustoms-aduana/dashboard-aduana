@@ -379,7 +379,10 @@ tfoot td.right{text-align:right;}
       <div id="prev-kpis" class="kpi-grid"></div>
       <div class="section"><div class="section-header"><span class="section-chip">Proyeccion</span><div class="section-title">Operaciones reales vs. previstas</div></div><div class="chart-wrap"><canvas id="chart-prev"></canvas></div></div>
       <div class="two-col">
+        <div class="section"><div class="section-header"><span class="section-chip">A.T.A.</span><div class="section-title">Free Customs como agente de transporte</div></div><table id="prev-ata-table"></table></div>
         <div class="section"><div class="section-header"><span class="section-chip">Aduana</span><div class="section-title">Previstas por aduana</div></div><table id="prev-adu-table"></table></div>
+      </div>
+      <div class="two-col">
         <div class="section"><div class="section-header"><span class="section-chip">Clientes</span><div class="section-title">Previstas por cliente</div></div><div style="overflow-x:auto"><table id="prev-cli-table"></table></div></div>
       </div>
       <div class="section"><div class="section-header"><span class="section-chip">Criterio</span><div class="section-title">Como se cuentan</div></div><div id="prev-nota" style="font-size:12.5px;color:var(--muted);line-height:1.7;padding:4px 2px;"></div></div>
@@ -827,6 +830,7 @@ const CLASI={
    Fuente: "Informe DUX" (export periodico). Se cuentan solo las operaciones
    con ETA cargada Y documento de transporte (Conocimiento), salvo EZEIZA y
    LA PLATA, que se cuentan aunque no tengan documento.
+   fcOps / fcCont = las que llevan a FREE CUSTOMS como A.T.A. (columna "A.T.A.").
    Cada carga REEMPLAZA por completo este bloque: es una foto al dia del corte.
    ================================================================= */
 const PREVISTAS={
@@ -834,9 +838,9 @@ const PREVISTAS={
   excluidas:28,          // filas del Excel que no pasaron el filtro
   totalFilas:207,
   meses:[
-    {k:"2026-11",label:"Nov 2026",lc:"Nov",parcial:true,ops:15,cont:26},
-    {k:"2026-12",label:"Dic 2026",lc:"Dic",ops:106,cont:170},
-    {k:"2027-01",label:"Ene 2027",lc:"Ene",ops:58,cont:92}
+    {k:"2026-11",label:"Nov 2026",lc:"Nov",parcial:true,ops:15,cont:26,fcOps:4,fcCont:4},
+    {k:"2026-12",label:"Dic 2026",lc:"Dic",ops:106,cont:170,fcOps:19,fcCont:41},
+    {k:"2027-01",label:"Ene 2027",lc:"Ene",ops:58,cont:92,fcOps:30,fcCont:48}
   ],
   aduanas:{
     "2026-11":{"Bs. As. (Capital)":14,"Ezeiza":1},
@@ -1385,7 +1389,13 @@ function renderPrevistas(){
   const promReal=Math.round(MK_CLOSED.reduce((a,k)=>a+MESES[k].ops,0)/MK_CLOSED.length);
   const kpi=(val,lab,sub,cls)=>'<div class="kpi-card"><div class="kpi-value '+(cls||"")+'">'+val+
     '</div><div class="kpi-label">'+lab+'</div>'+(sub?'<div class="kpi-sub">'+sub+'</div>':'')+'</div>';
+  const fcOps=PM.reduce((a,m)=>a+(m.fcOps||0),0);
+  const fcCont=PM.reduce((a,m)=>a+(m.fcCont||0),0);
   let html=kpi(totOps,"Total previstas",PM.length+" meses · "+totCont+" contenedores");
+  html+=kpi(fcOps,"Operaciones como A.T.A.",
+    Math.round(fcOps/totOps*100)+"% del total · Free Customs");
+  html+=kpi(fcCont,"Contenedores como A.T.A.",
+    Math.round(fcCont/totCont*100)+"% de los "+totCont+" previstos");
   // Todos los meses futuros van en neutro: son fotos incompletas que van a
   // crecer a medida que se carguen documentos, no un pronostico cerrado.
   PM.forEach(m=>{
@@ -1410,6 +1420,29 @@ function renderPrevistas(){
     ]},options:{responsive:true,maintainAspectRatio:false,...DS,
       plugins:{...DS.plugins,legend:{labels:{color:"#5B6CA8",boxWidth:12,padding:12}}}}
   });
+
+  /* ── Tabla: Free Customs como A.T.A. ── */
+  document.getElementById("prev-ata-table").innerHTML=
+    '<thead><tr><th>Mes</th><th class="center">Ops. FC</th><th class="center">Total ops.</th>'+
+    '<th class="center">% ops.</th><th class="center">Cont. FC</th><th class="center">Total cont.</th>'+
+    '<th class="center">% cont.</th></tr></thead><tbody>'+
+    PM.map(m=>{
+      const fo=m.fcOps||0, fc=m.fcCont||0;
+      return '<tr><td><strong style="color:var(--text)">'+m.label+(m.parcial?" *":"")+'</strong></td>'+
+        '<td class="center bold" style="color:var(--acc)">'+fo+'</td>'+
+        '<td class="center" style="color:var(--muted)">'+m.ops+'</td>'+
+        '<td class="center">'+Math.round(fo/m.ops*100)+'%</td>'+
+        '<td class="center bold" style="color:var(--acc)">'+fc+'</td>'+
+        '<td class="center" style="color:var(--muted)">'+m.cont+'</td>'+
+        '<td class="center">'+(m.cont?Math.round(fc/m.cont*100):0)+'%</td></tr>';
+    }).join("")+
+    '<tr><td><strong style="color:var(--muted)">Total</strong></td>'+
+    '<td class="center bold" style="color:var(--acc)">'+fcOps+'</td>'+
+    '<td class="center bold">'+totOps+'</td>'+
+    '<td class="center bold">'+Math.round(fcOps/totOps*100)+'%</td>'+
+    '<td class="center bold" style="color:var(--acc)">'+fcCont+'</td>'+
+    '<td class="center bold">'+totCont+'</td>'+
+    '<td class="center bold">'+Math.round(fcCont/totCont*100)+'%</td></tr></tbody>';
 
   /* ── Tabla por aduana ── */
   const adus=[...new Set(PM.flatMap(m=>Object.keys(P.aduanas[m.k]||{})))];
@@ -1448,7 +1481,10 @@ function renderPrevistas(){
     "todas por falta de documento de transporte.<br>"+
     "Los meses marcados con <strong>*</strong> son parciales: solo incluyen lo que todavía no arribó a la fecha de corte, "+
     "así que no son comparables contra un mes completo.<br>"+
-    "El promedio mensual real de "+MK_CLOSED.length+" meses cerrados de 2026 es de <strong>"+promReal+" operaciones</strong>.";
+    "El promedio mensual real de "+MK_CLOSED.length+" meses cerrados de 2026 es de <strong>"+promReal+" operaciones</strong>.<br>"+
+    "<strong>A.T.A.</strong> es el agente de transporte aduanero de cada operación: mide en cuántas "+
+    "interviene Free Customs además del despacho. El porcentaje de los meses más lejanos todavía no es "+
+    "representativo, porque hay pocas operaciones cargadas y el mix se corrige a medida que entran.";
 }
 function renderOperaciones(){
   const keys=getSelKeys(),n=keys.length,sel=new Set(keys);
